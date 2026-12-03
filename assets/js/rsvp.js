@@ -2,7 +2,7 @@
 // MÓDULO DE ASISTENCIA DINÁMICA (RSVP) CON GOOGLE SHEETS
 // =========================================================
 
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypTeoS_qGSAF00ARFU_qKbO2yZRIrUHBtzFNuG8yqvu8M5r6ouhc18A0U5OZkemcXSfQ/exec';
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyxiFZLatMWp-Kbt4ijZjL-2bg73g1FmqB1IHUFTTBs49jqA1EE8szxamw1B0E4nDvq1Q/exec';
 
 // Fecha límite de confirmación: 15 de Noviembre de 2026 a las 23:59:59 (GMT-7 / Hora de Nayarit)
 const FECHA_LIMITE_RSVP = new Date('2026-11-15T23:59:59-07:00');
