@@ -2,14 +2,14 @@
 // MÓDULO DE ASISTENCIA DINÁMICA (RSVP) CON GOOGLE SHEETS
 // =========================================================
 
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzBfe6AsBT63D6LXVylOJTFFp51hHcp_ifRIPt7_lcpvP2eJdo6rYaArA-IAFmver9brg/exec';
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypTeoS_qGSAF00ARFU_qKbO2yZRIrUHBtzFNuG8yqvu8M5r6ouhc18A0U5OZkemcXSfQ/exec';
 
-// Identificadores fijos de ID y nombres oficiales para distinguir a los Padrinos:
-// - Isaac Huerta: id=11
-// - Norma Cortés: id=13
-// - Lupita Mercado: id=26
-const PADRINO_IDS = ['11', '13', '26'];
-const PADRINO_NAMES = ['lupita mercado', 'norma cortes', 'isaac huerta'];
+// Fecha límite de confirmación: 15 de Noviembre de 2026 a las 23:59:59 (GMT-7 / Hora de Nayarit)
+const FECHA_LIMITE_RSVP = new Date('2026-11-15T23:59:59-07:00');
+
+function haExpiradoFechaLimite() {
+    return new Date() > FECHA_LIMITE_RSVP;
+}
 
 let guestId = null;
 let currentGuestData = null;
@@ -27,30 +27,41 @@ function normalizarTexto(texto) {
         .trim();
 }
 
-// Determina si el usuario actual es uno de los padrinos asignados
-// Determina si el invitado pertenece al cortejo de honor (padrino, dama, caballero o acompañante)
+// Determina si el invitado pertenece al cortejo de honor (Padrinos, Dama de honor, Caballero de honor)
 function obtenerRolEspecial(guestObj) {
     if (!guestObj) return null;
     const rawRol = guestObj.rol || guestObj.padrino || guestObj.esPadrino;
     if (!rawRol) return null;
     const r = normalizarTexto(String(rawRol));
+    if (r === 'invitado' || r === 'invitados' || r === 'general') return null;
     if (r.includes('dama')) return 'DAMA DE HONOR';
     if (r.includes('caballero')) return 'CABALLERO DE HONOR';
+    if (r.includes('padrinos')) return 'PADRINOS';
     if (r.includes('padrino') || r.includes('madrina')) return 'PADRINO';
-    if (r === 'si' || r === 'true') return 'PADRINO / CORTEJO';
+    if (r === 'si' || r === 'true') return 'PADRINOS / CORTEJO';
     return rawRol.toString().toUpperCase();
 }
 
-function esInvitadoPadrino(id, contacto, listaNombres, guestObj) {
+function esInvitadoPadrino(guestObj) {
     const urlParams = new URLSearchParams(window.location.search);
-    const paramPadrino = urlParams.get('padrino') || urlParams.get('padrinos') || urlParams.get('rol');
-    if (paramPadrino === 'true' || paramPadrino === '1' || paramPadrino === 'si' || paramPadrino === 'dama' || paramPadrino === 'caballero') {
+    const paramPadrino = normalizarTexto(urlParams.get('padrino') || urlParams.get('padrinos') || urlParams.get('rol') || '');
+    if (
+        paramPadrino === 'true' ||
+        paramPadrino === '1' ||
+        paramPadrino === 'si' ||
+        paramPadrino.includes('padrino') ||
+        paramPadrino.includes('dama') ||
+        paramPadrino.includes('caballero')
+    ) {
         return true;
     }
 
-    // 1. Verificación directa desde Google Sheets (columna "Rol", "Padrino" o "EsPadrino")
+    // Verificación directa desde Google Sheets (Columna K: "ROL")
     if (guestObj) {
         const rolNorm = normalizarTexto(String(guestObj.rol || guestObj.padrino || guestObj.esPadrino || ''));
+        if (rolNorm === 'invitado' || rolNorm === 'invitados' || rolNorm === 'general') {
+            return false;
+        }
         if (
             rolNorm.includes('padrino') ||
             rolNorm.includes('madrina') ||
@@ -64,30 +75,27 @@ function esInvitadoPadrino(id, contacto, listaNombres, guestObj) {
         }
     }
 
-    // 2. Coincidencia con lista predefinida de IDs
-    if (id && PADRINO_IDS.includes(String(id).trim())) {
-        return true;
-    }
-
-    // 3. Coincidencia con nombres de contacto
-    if (contacto) {
-        const cContacto = normalizarTexto(contacto);
-        if (PADRINO_NAMES.some(p => cContacto.includes(p))) {
-            return true;
-        }
-    }
-
-    // 4. Coincidencia en la lista de nombres de los pases
-    if (Array.isArray(listaNombres)) {
-        for (const item of listaNombres) {
-            const cItem = normalizarTexto(item);
-            if (PADRINO_NAMES.some(p => cItem.includes(p))) {
-                return true;
-            }
-        }
-    }
-
     return false;
+}
+
+// Restaura la vista de invitado general si la hoja indica explícitamente el rol "Invitado"
+function desactivarModoPadrinos() {
+    const publicToggle = document.getElementById('padrinos-public-toggle-wrap');
+    const padrinosCard = document.getElementById('padrinos-dresscode-card');
+    const padrinosToggle = document.getElementById('padrinos-toggle-wrap');
+    const generalPalette = document.getElementById('general-guest-palette');
+    const badgePadrino = document.getElementById('padrino-badge-rsvp');
+
+    // Para los invitados normales se oculta también el botón de consulta de cortejo/padrinos
+    if (publicToggle) publicToggle.style.display = 'none';
+    if (padrinosCard) padrinosCard.style.display = 'none';
+    if (padrinosToggle) padrinosToggle.style.display = 'none';
+    if (generalPalette) generalPalette.style.display = 'block';
+    if (badgePadrino) badgePadrino.style.display = 'none';
+
+    if (typeof AOS !== 'undefined') {
+        AOS.refresh();
+    }
 }
 
 // Activa la visualización de la sección exclusiva para padrinos
@@ -95,6 +103,10 @@ function activarModoPadrinos(guestObj) {
     const rolEspecifico = obtenerRolEspecial(guestObj);
     const cardTitleEl = document.getElementById('padrinos-card-title');
     const badgeRsvpEl = document.getElementById('padrino-badge-rsvp');
+    const bubbleWomen = document.getElementById('padrinos-bubble-women');
+    const bubbleMen = document.getElementById('padrinos-bubble-men');
+    const roleWomen = document.getElementById('padrinos-bubble-role-women');
+    const roleMen = document.getElementById('padrinos-bubble-role-men');
 
     if (cardTitleEl && rolEspecifico) {
         cardTitleEl.innerText = `CÓDIGO DE VESTIMENTA – ${rolEspecifico}`;
@@ -102,9 +114,30 @@ function activarModoPadrinos(guestObj) {
     if (badgeRsvpEl && rolEspecifico) {
         badgeRsvpEl.innerText = `DISTINCIÓN DE HONOR: ${rolEspecifico}`;
     }
+
+    // Filtrar burbujas de color según el rol específico:
+    // - Dama de honor: solo Dorado mate / Champán
+    // - Caballero de honor: solo Azul marino
+    // - Padrinos / Cortejo: ambos colores (Hombres y Mujeres)
+    const rolNorm = normalizarTexto(rolEspecifico || '');
+    if (rolNorm.includes('dama')) {
+        if (bubbleWomen) bubbleWomen.style.display = 'flex';
+        if (bubbleMen) bubbleMen.style.display = 'none';
+        if (roleWomen) roleWomen.style.display = 'none';
+    } else if (rolNorm.includes('caballero')) {
+        if (bubbleWomen) bubbleWomen.style.display = 'none';
+        if (bubbleMen) bubbleMen.style.display = 'flex';
+        if (roleMen) roleMen.style.display = 'none';
+    } else {
+        if (bubbleWomen) bubbleWomen.style.display = 'flex';
+        if (bubbleMen) bubbleMen.style.display = 'flex';
+        if (roleWomen) roleWomen.style.display = 'inline-block';
+        if (roleMen) roleMen.style.display = 'inline-block';
+    }
+
     const publicToggle = document.getElementById('padrinos-public-toggle-wrap');
     if (publicToggle) {
-        publicToggle.style.display = 'none'; // Ya es padrino oficial, no requiere botón de consulta
+        publicToggle.style.display = 'none'; // Ya es cortejo/padrino oficial, no requiere botón de consulta
     }
     const padrinosCard = document.getElementById('padrinos-dresscode-card');
     const padrinosToggle = document.getElementById('padrinos-toggle-wrap');
@@ -118,7 +151,7 @@ function activarModoPadrinos(guestObj) {
         padrinosToggle.style.display = 'block';
     }
     if (generalPalette) {
-        // Para padrinos se colapsa la paleta general por defecto para enfocar su paleta asignada
+        // Para cortejo/padrinos se colapsa la paleta general por defecto para enfocar su paleta asignada
         generalPalette.style.display = 'none';
     }
     if (badgePadrino) {
@@ -178,35 +211,25 @@ function initRSVP() {
         splashGreeting.style.display = 'block';
     }
 
-    // Si existen datos del invitado en caché, precargarlos de inmediato sin esperar el fetch
+    // Si existen datos del invitado en caché (cargados desde index.html), precargarlos de inmediato sin esperar el fetch
     if (window.__CACHED_GUEST_DATA__) {
         currentGuestData = window.__CACHED_GUEST_DATA__;
-        if (esInvitadoPadrino(currentGuestData.id, currentGuestData.contacto, currentGuestData.listaNombres, currentGuestData)) {
+        if (esInvitadoPadrino(currentGuestData)) {
             activarModoPadrinos(currentGuestData);
+        } else {
+            desactivarModoPadrinos();
         }
         procesarEstadoInvitado(currentGuestData);
-    } else if (guestId) {
-        try {
-            const cachedStr = localStorage.getItem('guest_data_' + guestId);
-            if (cachedStr) {
-                const cachedData = JSON.parse(cachedStr);
-                if (cachedData && cachedData.contacto) {
-                    currentGuestData = cachedData;
-                    if (splashGreeting) {
-                        splashGreeting.innerText = `¡HOLA, ${cachedData.contacto.trim().toUpperCase()}!`;
-                        splashGreeting.style.display = 'block';
-                    }
-                    if (esInvitadoPadrino(cachedData.id, cachedData.contacto, cachedData.listaNombres, cachedData)) {
-                        activarModoPadrinos(cachedData);
-                    }
-                    procesarEstadoInvitado(cachedData);
-                }
-            }
-        } catch(e) {}
     }
 
-    // 0. Detección preliminar inmediata de Padrinos para visualización sin retardo
-    if (esInvitadoPadrino(guestId, null, null)) {
+    // 0. Si viene con ID de invitado, ocultar preventivamente el botón de cortejo hasta validar su rol
+    if (guestId) {
+        const publicToggle = document.getElementById('padrinos-public-toggle-wrap');
+        if (publicToggle) publicToggle.style.display = 'none';
+    }
+
+    // 0.1 Detección preliminar inmediata si el rol viene por parámetro URL
+    if (esInvitadoPadrino(currentGuestData || null)) {
         activarModoPadrinos(currentGuestData || null);
     }
 
@@ -241,7 +264,7 @@ function initRSVP() {
             if (guestId && data && !data.error) {
                 try {
                     localStorage.setItem('guest_data_' + guestId, JSON.stringify(data));
-                } catch(e) {}
+                } catch (e) { }
             }
 
             // Saludo personalizado con el nombre en la portada de bienvenida
@@ -251,9 +274,11 @@ function initRSVP() {
                 splashGreeting.style.display = 'block';
             }
 
-            // Confirmar condición de padrino con los datos recibidos de la hoja
-            if (esInvitadoPadrino(data.id, data.contacto, data.listaNombres, data)) {
-                activarModoPadrinos();
+            // Confirmar condición de padrino/cortejo con los datos recibidos de la hoja
+            if (esInvitadoPadrino(data)) {
+                activarModoPadrinos(data);
+            } else {
+                desactivarModoPadrinos();
             }
 
             procesarEstadoInvitado(data);
@@ -427,11 +452,16 @@ function enviarRSVP(tipo) {
         .then(data => {
             if (data.error) throw new Error(data.error);
 
-            // Actualizar datos locales
+            // Actualizar datos locales y caché
             if (currentGuestData) {
                 currentGuestData.estado = data.estado || tipo;
                 currentGuestData.confirmados = seleccionados.length;
                 currentGuestData.nombresConfirmados = seleccionados;
+                if (guestId) {
+                    try {
+                        localStorage.setItem('guest_data_' + guestId, JSON.stringify(currentGuestData));
+                    } catch (e) { }
+                }
             }
 
             const formEl = document.getElementById('form-state');
